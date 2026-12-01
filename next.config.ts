@@ -8,8 +8,17 @@ const apiUrl = (
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  skipTrailingSlashRedirect: true,
   async rewrites() {
     return [
+      {
+        source: "/api/monitors",
+        destination: `${apiUrl}/monitors/`,
+      },
+      {
+        source: "/api/monitors/",
+        destination: `${apiUrl}/monitors/`,
+      },
       {
         source: "/api/:path*",
         destination: `${apiUrl}/:path*`,
