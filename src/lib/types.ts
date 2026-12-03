@@ -27,3 +27,11 @@ export interface CreateMonitorPayload {
   interval: number;
   timeout: number;
 }
+
+export interface MonitorUptime {
+  monitor_id: number;
+  hours: number;
+  uptime: number | null;
+  total_checks?: number;
+  up_checks?: number;
+}

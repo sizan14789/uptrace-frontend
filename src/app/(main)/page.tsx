@@ -6,6 +6,7 @@ import { MonitorCard } from "@/components/MonitorCard";
 import { Spinner } from "@/components/Spinner";
 import { useToast } from "@/components/Toast";
 import { apiFetch } from "@/lib/api";
+import { usePolling } from "@/lib/usePolling";
 import type { Monitor } from "@/lib/types";
 
 export default function DashboardPage() {
@@ -50,6 +51,17 @@ export default function DashboardPage() {
       active = false;
     };
   }, [toast]);
+
+  const silentRefresh = useCallback(async () => {
+    try {
+      const data = await apiFetch<Monitor[]>("/monitors/");
+      setMonitors(data);
+    } catch {
+      // 401 redirects inside apiFetch; ignore transient background poll errors
+    }
+  }, []);
+
+  usePolling(silentRefresh, 30_000, !loading);
 
   async function handleDelete(id: number) {
     setDeletingId(id);

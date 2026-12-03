@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Spinner } from "@/components/Spinner";
@@ -8,7 +8,12 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { useToast } from "@/components/Toast";
 import { apiFetch } from "@/lib/api";
 import { formatInterval, formatRelativeTime } from "@/lib/time";
-import type { Monitor, MonitorHistoryItem } from "@/lib/types";
+import { usePolling } from "@/lib/usePolling";
+import type {
+  Monitor,
+  MonitorHistoryItem,
+  MonitorUptime,
+} from "@/lib/types";
 
 export default function MonitorDetailPage({
   params,
@@ -21,6 +26,7 @@ export default function MonitorDetailPage({
 
   const [monitor, setMonitor] = useState<Monitor | null>(null);
   const [history, setHistory] = useState<MonitorHistoryItem[]>([]);
+  const [uptime, setUptime] = useState<MonitorUptime | null>(null);
   const [loading, setLoading] = useState(true);
   const [toggling, setToggling] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -30,13 +36,15 @@ export default function MonitorDetailPage({
 
     async function load() {
       try {
-        const [monitorData, historyData] = await Promise.all([
+        const [monitorData, historyData, uptimeData] = await Promise.all([
           apiFetch<Monitor>(`/monitors/${id}`),
           apiFetch<MonitorHistoryItem[]>(`/monitors/${id}/history`),
+          apiFetch<MonitorUptime>(`/monitors/${id}/uptime?hours=24`),
         ]);
         if (!active) return;
         setMonitor(monitorData);
         setHistory(historyData);
+        setUptime(uptimeData);
       } catch (err) {
         if (!active) return;
         toast.error(
@@ -52,6 +60,23 @@ export default function MonitorDetailPage({
       active = false;
     };
   }, [id, toast]);
+
+  const silentRefresh = useCallback(async () => {
+    try {
+      const [monitorData, historyData, uptimeData] = await Promise.all([
+        apiFetch<Monitor>(`/monitors/${id}`),
+        apiFetch<MonitorHistoryItem[]>(`/monitors/${id}/history`),
+        apiFetch<MonitorUptime>(`/monitors/${id}/uptime?hours=24`),
+      ]);
+      setMonitor(monitorData);
+      setHistory(historyData);
+      setUptime(uptimeData);
+    } catch {
+      // 401 redirects inside apiFetch; ignore transient background poll errors
+    }
+  }, [id]);
+
+  usePolling(silentRefresh, 30_000, !loading && monitor !== null);
 
   async function handleToggleStatus() {
     if (!monitor) return;
@@ -169,6 +194,47 @@ export default function MonitorDetailPage({
           <div className="stat-item">
             <span className="stat-label">Config</span>
             <span className="stat-value">{monitor.status}</span>
+          </div>
+        </div>
+
+        <div className="uptime-meter">
+          <div className="uptime-meter-head">
+            <span className="uptime-meter-title">24h Uptime</span>
+            <div className="uptime-meter-value">
+              <span className="uptime-percent">
+                {uptime?.uptime !== null && uptime?.uptime !== undefined
+                  ? `${uptime.uptime}%`
+                  : "—"}
+              </span>
+              {uptime?.total_checks ? (
+                <span className="uptime-counts">
+                  ({uptime.up_checks}/{uptime.total_checks} checks)
+                </span>
+              ) : (
+                <span className="uptime-counts">No checks in last 24h</span>
+              )}
+            </div>
+          </div>
+          <div
+            className="uptime-track"
+            role="progressbar"
+            aria-valuenow={uptime?.uptime ?? 0}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="24 hour uptime percentage"
+          >
+            <div
+              className={`uptime-fill ${
+                uptime?.uptime === null || uptime?.uptime === undefined
+                  ? ""
+                  : uptime.uptime >= 99
+                    ? "uptime-fill-high"
+                    : uptime.uptime >= 90
+                      ? "uptime-fill-mid"
+                      : "uptime-fill-low"
+              }`}
+              style={{ width: `${uptime?.uptime ?? 0}%` }}
+            />
           </div>
         </div>
       </div>
